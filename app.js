@@ -100,7 +100,21 @@ function formatter(currency, withCode = true, signed = false) {
 }
 
 function valueText(node, amount, withCode, signed) {
-  node.textContent = amount === null || !Number.isFinite(amount) ? "—" : formatter(state.to, withCode, signed).format(amount || 0);
+  if (amount === null || !Number.isFinite(amount)) {
+    node.textContent = "—";
+    return;
+  }
+  const parts = formatter(state.to, withCode, signed).formatToParts(amount || 0);
+  const decimal = parts.findIndex(({ type }) => type === "decimal");
+  const values = parts.map(({ value }) => value);
+  if (decimal === -1) {
+    node.textContent = values.join("");
+    return;
+  }
+  const fraction = document.createElement("span");
+  fraction.className = "amount-decimals";
+  fraction.textContent = values.slice(decimal, decimal + 2).join("");
+  node.replaceChildren(values.slice(0, decimal).join(""), fraction, values.slice(decimal + 2).join(""));
 }
 
 function createFlag(code) {

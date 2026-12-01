@@ -109,6 +109,7 @@ a { color: inherit; }
 .field-country::before { content: " · "; margin: 0 .12rem; }
 .amount-side input, .amount-side output { display: block; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; font-size: clamp(1.36rem, 3.2vw, 1.9rem); font-weight: 640; font-variant-numeric: tabular-nums lining-nums; letter-spacing: -.052em; line-height: 1.13; }
 .amount-side output { overflow-wrap: anywhere; }
+.amount-decimals { font-size: .72em; font-weight: 550; letter-spacing: -.025em; white-space: nowrap; }
 .amount-side input:focus-visible { outline: none; }
 .currency-button { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; border: 1px solid var(--strong-border); border-radius: .625rem; background: var(--raised); padding: .54rem .55rem; min-height: 2.625rem; font-size: .875rem; font-weight: 650; transition: background-color .14s ease, border-color .14s ease, transform .16s ease; }
 .currency-button:hover { background: var(--accent-surface); border-color: var(--accent); }
