@@ -14,6 +14,7 @@ const aliases = { GBP: "UK Britain England Scotland Wales", USD: "USA America Un
 const byId = (id) => document.getElementById(id);
 const amountInput = byId("amount");
 const dateInput = byId("compare-date");
+const timelineInput = byId("timeline-date");
 const frame = byId("chart-frame");
 const canvas = byId("history-canvas");
 const tooltip = byId("chart-tooltip");
@@ -35,15 +36,18 @@ const countries = Object.fromEntries(Object.entries(currencyCatalog).map(([code,
 const currencyCodes = Object.keys(countries);
 const currentDate = new Date();
 const today = dateKey(new Date(Date.UTC(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate())));
+const initialStart = periodStart("month");
 const state = {
   from: "AUD",
   to: "LKR",
-  date: periodStart("month"),
-  start: periodStart("month"),
+  date: middleDate(initialStart, today),
+  start: initialStart,
   period: "month",
   amount: 1000,
   latest: null,
   historical: null,
+  timelineRates: [],
+  timelineState: "loading",
   points: [],
   group: "",
   activePoint: -1,
@@ -67,6 +71,11 @@ function timestamp(date) {
 
 function dateString(date, formatter = longDate) {
   return formatter.format(timestamp(date));
+}
+
+function middleDate(start, end) {
+  const middleDay = Math.floor((timestamp(start) + timestamp(end)) / (2 * DAY));
+  return dateKey(new Date(middleDay * DAY));
 }
 
 function periodStart(period) {
@@ -124,6 +133,29 @@ function renderPair() {
     byId(side + "-country").textContent = country.country;
   }
   byId("pair-label").textContent = state.from + " to " + state.to;
+  updateRouteMap(state.from, countries[state.from], state.to, countries[state.to]);
+}
+
+function renderTimeline() {
+  const { start, date, from, to, historical, timelineState } = state;
+  const min = timestamp(start) / DAY;
+  const max = timestamp(today) / DAY;
+  const day = timestamp(date) / DAY;
+  const selection = dateString(date);
+  timelineInput.min = min;
+  timelineInput.max = max;
+  timelineInput.value = day;
+  timelineInput.disabled = timelineState !== "ready" || min === max;
+  timelineInput.setAttribute("aria-valuetext", selection);
+  timelineInput.style.setProperty("--timeline-progress", (min === max ? 0 : 100 * (day - min) / (max - min)) + "%");
+  byId("timeline-selection").textContent = selection;
+  const scaleFormat = start.slice(0, 4) === today.slice(0, 4) ? shortDate : longDate;
+  byId("timeline-start").textContent = dateString(start, scaleFormat);
+  byId("timeline-middle").textContent = max - min >= 2 ? dateString(middleDate(start, today), scaleFormat) : "";
+  byId("timeline-end").textContent = min === max ? "" : dateString(today, scaleFormat);
+  const messages = { loading: "Loading history…", missing: "No rates in this range", error: "Couldn’t load the timeline" };
+  byId("timeline-rate").textContent = messages[timelineState]
+    || (historical ? "Then rate · 1 " + from + " = " + rateFormat.format(historical.rate) + " " + to : "No rate for this date");
 }
 
 function renderComparison() {
@@ -136,7 +168,7 @@ function renderComparison() {
   const rateLabel = latest ? "1 " + from + " = " + rateFormat.format(latest.rate) + " " + to : "";
   const latestMessage = state.latestState === "missing" ? "No latest rate for this pair." : "Couldn’t load the latest rate.";
   byId("unit-rate").textContent = rateLabel || (state.latestState === "loading" ? "Fetching the latest reference rate…" : latestMessage);
-  byId("retry").hidden = ![state.latestState, state.historicalState, state.chartState].includes("error");
+  byId("retry").hidden = ![state.latestState, state.historicalState, state.chartState, state.timelineState].includes("error");
   byId("data-status").dataset.state = latest ? "ready" : (state.latestState === "loading" ? "loading" : "error");
   byId("data-status-text").textContent = latest ? "As of " + dateString(latest.date) : (state.latestState === "loading" ? "Loading rates" : "Rate unavailable");
   byId("then-date").textContent = dateString(historical?.date || date);
@@ -157,13 +189,14 @@ function renderComparison() {
   if (historical && historical.date !== date) note = "Showing the rate from " + dateString(historical.date) + ", the closest available date before " + dateString(date) + ".";
   byId("comparison-note").hidden = !note;
   byId("comparison-note").textContent = note;
+  renderTimeline();
 }
 
-async function fetchRates(path, request) {
+async function fetchRates(path, request, timeout = 15_000) {
   const cached = requestCache.get(path);
   if (cached && Date.now() - cached.time < 10 * 60 * 1000) return cached.data;
   const signal = typeof AbortSignal.any === "function"
-    ? AbortSignal.any([request.signal, AbortSignal.timeout(15_000)])
+    ? AbortSignal.any([request.signal, AbortSignal.timeout(timeout)])
     : request.signal;
   const response = await fetch(API + path, { signal });
   if (response.status === 404) return null;
@@ -190,6 +223,27 @@ function validRate(row) {
   return row && typeof row.date === "string" && Number.isFinite(timestamp(row.date)) && Number.isFinite(row.rate) && row.rate > 0;
 }
 
+function lastRateIndex(rows, date) {
+  let low = 0;
+  let high = rows.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (rows[middle].date <= date) low = middle + 1;
+    else high = middle;
+  }
+  return low - 1;
+}
+
+function rateFromTimeline(date) {
+  if (state.from === state.to) return { date, rate: 1 };
+  const { latest, timelineRates } = state;
+  if (latest && latest.date <= date && (date === today || latest.date === date)) return latest;
+  if (state.timelineState === "loading" || state.timelineState === "error") return undefined;
+  const row = timelineRates[lastRateIndex(timelineRates, date)];
+  if (row && timestamp(date) - timestamp(row.date) <= 14 * DAY) return row;
+  return null;
+}
+
 function seriesPath(from, to, start, end, group = "") {
   const params = new URLSearchParams({ base: from, quotes: to, from: start, to: end });
   if (group) params.set("group", group);
@@ -207,31 +261,39 @@ function loadLatest() {
   runRequest("latest", (request) => from === to ? { date: today, rate: 1 } : fetchRates(pairPath(from, to), request), (row) => {
     state.latest = validRate(row) ? row : null;
     state.latestState = state.latest ? "ready" : "missing";
-    renderComparison();
+    if (state.latest && (state.date === today || state.date === state.latest.date)) loadHistorical();
+    else renderComparison();
   }, () => {
     state.latestState = "error";
     renderComparison();
   });
 }
 
+function showHistorical(row) {
+  state.historical = row || null;
+  state.historicalState = row ? "ready" : "missing";
+  renderComparison();
+  queueChartDraw();
+}
+
 function loadHistorical() {
   const { from, to, date } = state;
+  const timelineRate = rateFromTimeline(date);
+  if (timelineRate !== undefined) {
+    requests.historical?.abort();
+    showHistorical(timelineRate);
+    return;
+  }
   state.historical = null;
   state.historicalState = "loading";
   renderComparison();
   runRequest("historical", async (request) => {
-    if (from === to) return { date, rate: 1 };
     const row = await fetchRates(pairPath(from, to) + "?date=" + date, request);
     if (validRate(row) && row.date <= date) return row;
     const earliest = dateKey(new Date(timestamp(date) - 14 * DAY));
     const previous = await fetchRates(seriesPath(from, to, earliest, date), request);
     return (previous || []).filter((item) => validRate(item) && item.date <= date).sort((a, b) => b.date.localeCompare(a.date))[0];
-  }, (row) => {
-    state.historical = row || null;
-    state.historicalState = row ? "ready" : "missing";
-    renderComparison();
-    drawChart();
-  }, () => {
+  }, showHistorical, () => {
     state.historicalState = "error";
     renderComparison();
   });
@@ -244,61 +306,96 @@ function setChartState(status, message = "") {
   renderComparison();
 }
 
+function setTimelineRates(result) {
+  state.timelineRates = (result || []).filter(validRate).sort((a, b) => a.date.localeCompare(b.date));
+  state.timelineState = state.timelineRates.length || state.from === state.to ? "ready" : "missing";
+  loadHistorical();
+}
+
 function loadChart() {
   const { from, to, start } = state;
-  const span = (timestamp(today) - timestamp(start)) / DAY;
+  const firstDay = timestamp(start);
+  const span = (timestamp(today) - firstDay) / DAY;
   const group = span > 1100 ? "month" : (span > 400 ? "week" : "");
+  const earliest = dateKey(new Date(Math.max(timestamp(dateInput.min), firstDay - 14 * DAY)));
   state.group = group;
   state.points = [];
   state.coordinates = [];
+  state.timelineRates = [];
+  state.timelineState = "loading";
   state.activePoint = -1;
   keyboardPoint = -1;
   tooltip.hidden = true;
   setChartState("loading", "Loading exchange rate history…");
+  const setTimelineError = () => {
+    state.timelineState = "error";
+    renderComparison();
+  };
+  if (group && from !== to) {
+    runRequest("timeline", (request) => fetchRates(seriesPath(from, to, earliest, today), request, 55_000), setTimelineRates, setTimelineError);
+  } else {
+    requests.timeline?.abort();
+  }
   runRequest("chart", (request) => {
     if (from === to) {
       const count = Math.min(30, span + 1);
-      return Array.from({ length: count }, (_, index) => ({ date: dateKey(new Date(timestamp(start) + Math.round(span * index / Math.max(count - 1, 1)) * DAY)), rate: 1 }));
+      return Array.from({ length: count }, (_, index) => ({ date: dateKey(new Date(firstDay + Math.round(span * index / Math.max(count - 1, 1)) * DAY)), rate: 1 }));
     }
-    return fetchRates(seriesPath(from, to, start, today, group), request);
+    return fetchRates(seriesPath(from, to, group ? start : earliest, today, group), request);
   }, (result) => {
-    state.points = (result || []).filter(validRate).map((row) => ({
-      ...row,
-      date: group && row.date < start ? start : row.date
-    })).sort((a, b) => a.date.localeCompare(b.date));
+    if (!group || from === to) setTimelineRates(result);
+    state.points = (result || []).filter((row) => validRate(row) && (group || row.date >= start))
+      .map((row) => row.date < start ? { ...row, date: start } : row)
+      .sort((a, b) => a.date.localeCompare(b.date));
     setChartState(state.points.length ? "ready" : "missing", "No history was available for this range.");
     const cadence = group === "month" ? "Monthly average" : (group === "week" ? "Weekly average" : "Daily reference rate");
     byId("chart-legend").textContent = cadence;
     canvas.setAttribute("aria-label", "Exchange rate history, " + from + " to " + to + ". Use left and right arrow keys to explore and Enter to compare.");
-    drawChart();
-  }, () => setChartState("error", "Couldn’t load the exchange rate history."));
+    queueChartDraw();
+  }, () => {
+    if (!group || from === to) setTimelineError();
+    setChartState("error", "Couldn’t load the exchange rate history.");
+  });
 }
 
 function loadPair() {
   renderPair();
+  loadChart();
   loadLatest();
   loadHistorical();
-  loadChart();
 }
 
-function setDate(date, period = null, keepChart = false) {
+function setDate(date, { start = state.start, period = state.period } = {}) {
   if (!date || date < dateInput.min || date > dateInput.max) return;
-  const oldStart = state.start;
-  const oldDate = state.date;
+  if (date < start) {
+    start = date;
+    period = null;
+  }
+  const rangeChanged = start !== state.start;
+  const dateChanged = date !== state.date;
   state.date = date;
+  state.start = start;
   state.period = period;
   dateInput.value = date;
   periodButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.period === period)));
-  if (!keepChart) state.start = date;
-  if (date !== oldDate || state.historicalState === "error") loadHistorical();
-  if (state.start !== oldStart || state.chartState === "error") loadChart();
-  drawChart();
+  if (rangeChanged) loadChart();
+  if (rangeChanged || dateChanged || state.historicalState === "error") loadHistorical();
+  queueChartDraw();
 }
 
 function tickStep(span) {
   const rough = span / 4;
   const magnitude = 10 ** Math.floor(Math.log10(rough));
   return [1, 2, 2.5, 5, 10].find((factor) => factor * magnitude >= rough) * magnitude;
+}
+
+let chartDrawFrame = 0;
+function queueChartDraw() {
+  if (chartDrawFrame) return;
+  chartDrawFrame = requestAnimationFrame(() => {
+    chartDrawFrame = 0;
+    drawChart();
+  });
 }
 
 function drawChart() {
@@ -327,7 +424,7 @@ function drawChart() {
   const right = width - Math.max(...tickLabels.map((label) => context.measureText(label).width)) - 14;
   const top = 13;
   const bottom = height - 24;
-  const timeStart = Math.max(timestamp(state.start), Math.min(timestamp(state.points[0].date), timestamp(today)));
+  const timeStart = timestamp(state.start);
   const timeEnd = timestamp(today);
   const xFor = (date) => timeEnd === timeStart ? (left + right) / 2 : left + Math.max(0, timestamp(date) - timeStart) * (right - left) / (timeEnd - timeStart);
   const yFor = (value) => top + (ceiling - value) * (bottom - top) / (ceiling - floor);
@@ -375,22 +472,25 @@ function drawChart() {
   context.lineCap = "round";
   context.stroke(line);
 
-  const comparisonDate = state.historical?.date || state.date;
-  const selected = state.points.findIndex((point) => point.date === comparisonDate);
-  const active = state.activePoint >= 0 ? state.activePoint : selected;
-  const marker = coordinates[active] || coordinates.at(-1);
-  if (active >= 0) {
-    context.setLineDash([3, 4]);
-    context.beginPath();
-    context.moveTo(marker.x, top);
-    context.lineTo(marker.x, bottom);
-    context.strokeStyle = color("--accent");
-    context.lineWidth = 1;
-    context.stroke();
-    context.setLineDash([]);
-  }
+  const hover = coordinates[state.activePoint];
+  const x = hover ? hover.x : xFor(state.date);
+  const index = lastRateIndex(state.points, state.date);
+  const previous = coordinates[index];
+  const next = coordinates[index + 1];
+  const y = hover?.y ?? (previous && next && next.x > previous.x
+    ? previous.y + (next.y - previous.y) * (x - previous.x) / (next.x - previous.x)
+    : (previous?.x === x ? previous.y : null));
+  context.setLineDash([3, 4]);
   context.beginPath();
-  context.arc(marker.x, marker.y, active >= 0 ? 4.4 : 3.7, 0, 2 * Math.PI);
+  context.moveTo(x, top);
+  context.lineTo(x, bottom);
+  context.strokeStyle = color("--accent");
+  context.lineWidth = 1;
+  context.stroke();
+  context.setLineDash([]);
+  if (y === null) return;
+  context.beginPath();
+  context.arc(x, y, 4.4, 0, 2 * Math.PI);
   context.fillStyle = color("--chart-line");
   context.fill();
   context.strokeStyle = color("--panel");
@@ -428,7 +528,7 @@ function clearPoint() {
 function selectPoint(index) {
   if (!state.points[index]) return;
   const date = state.points[index].date;
-  setDate(date, date === state.start ? state.period : null, true);
+  setDate(date);
 }
 
 function renderOptions() {
@@ -500,7 +600,8 @@ function applyTheme(theme) {
   const button = byId("theme-toggle");
   button.title = label;
   button.setAttribute("aria-label", label);
-  drawChart();
+  queueChartDraw();
+  drawRouteMap();
 }
 
 amountInput.addEventListener("input", () => {
@@ -565,8 +666,18 @@ dateInput.addEventListener("change", () => {
   if (dateInput.validity.valid && dateInput.value) setDate(dateInput.value);
   else dateInput.value = state.date;
 });
+timelineInput.addEventListener("input", () => {
+  state.activePoint = -1;
+  tooltip.hidden = true;
+  setDate(dateKey(new Date(Number(timelineInput.value) * DAY)));
+});
 for (const button of periodButtons) {
-  button.addEventListener("click", () => setDate(periodStart(button.dataset.period), button.dataset.period));
+  button.addEventListener("click", () => {
+    const period = button.dataset.period;
+    const start = periodStart(period);
+    const date = state.date < start ? middleDate(start, today) : state.date;
+    setDate(date, { start, period });
+  });
 }
 
 canvas.addEventListener("pointermove", (event) => {

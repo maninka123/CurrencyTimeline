@@ -7,9 +7,11 @@
   <meta name="color-scheme" content="dark light">
   <title>CurrencyTimeline</title>
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=2">
   <script src="./assets/currencies.js" defer></script>
-  <script src="./app.js" defer></script>
+  <script src="./assets/map-data.js" defer></script>
+  <script src="./route-map.js" defer></script>
+  <script src="./app.js?v=2" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#converter">Skip to converter</a>
@@ -33,11 +35,19 @@
 
   <main class="shell">
     <section class="hero" aria-labelledby="page-title">
-      <div class="hero-graphic" aria-hidden="true"></div>
       <div class="hero-copy">
         <h1 id="page-title">Currency <span>through time.</span></h1>
         <p>Convert any amount and see what it was worth on a past date.</p>
       </div>
+      <figure class="hero-map">
+        <canvas id="route-map" aria-hidden="true"></canvas>
+        <figcaption class="map-caption">
+          <span class="map-place"><span id="map-from-name">Australia</span></span>
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5"/></svg>
+          <span class="sr-only">to</span>
+          <span class="map-place"><span id="map-to-name">Sri Lanka</span></span>
+        </figcaption>
+      </figure>
     </section>
 
     <div class="dashboard">
@@ -115,6 +125,17 @@
           <div class="date-field">
             <label for="compare-date">Compare date</label>
             <input type="date" id="compare-date" aria-describedby="comparison-note">
+          </div>
+        </div>
+        <div class="rate-timeline">
+          <div class="timeline-heading">
+            <label for="timeline-date">Rate timeline</label>
+            <span id="timeline-rate">Loading history…</span>
+            <span id="timeline-selection" aria-hidden="true"></span>
+          </div>
+          <input type="range" id="timeline-date" step="1" disabled aria-describedby="timeline-rate">
+          <div class="timeline-dates" aria-hidden="true">
+            <span id="timeline-start"></span><span id="timeline-middle"></span><span id="timeline-end"></span>
           </div>
         </div>
         <div class="comparison-grid" aria-live="polite">
