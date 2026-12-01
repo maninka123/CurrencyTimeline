@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en-AU" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Convert currencies and compare the same amount at a historical date and the latest exchange rate.">
+  <meta name="color-scheme" content="dark light">
+  <title>CurrencyTimeline</title>
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./assets/currencies.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#converter">Skip to converter</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="./">
+        <img src="./assets/icon.svg" width="32" height="32" alt="">
+        <span>CurrencyTimeline</span>
+      </a>
+      <div class="header-actions">
+        <span class="data-status" id="data-status" data-state="loading">
+          <span class="status-dot"></span><span id="data-status-text">Loading rates</span>
+        </span>
+        <button class="icon-button theme-button" id="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch to light theme">
+          <svg class="sun-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+          <svg class="moon-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20.8 15A9 9 0 0 1 9 3.2 9 9 0 1 0 20.8 15Z"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero" aria-labelledby="page-title">
+      <div class="hero-graphic" aria-hidden="true"></div>
+      <div class="hero-copy">
+        <h1 id="page-title">Currency <span>through time.</span></h1>
+        <p>Convert any amount and see what it was worth on a past date.</p>
+      </div>
+    </section>
+
+    <div class="dashboard">
+      <section class="panel converter" id="converter" aria-labelledby="converter-title">
+        <div class="panel-heading">
+          <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/></svg></span>
+          <h2 id="converter-title">Convert currency</h2>
+        </div>
+        <div class="exchange-field">
+          <div class="amount-side">
+            <label for="amount">You send <span class="field-country" id="from-country">Australia</span></label>
+            <input id="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="19" spellcheck="false" value="1,000" aria-describedby="amount-error">
+          </div>
+          <button class="currency-button" id="from-button" type="button" aria-haspopup="dialog" aria-label="From currency, Australian Dollar">
+            <img class="flag" src="./assets/flags/au.png" alt="" width="28" height="21">
+            <span>AUD</span><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+          </button>
+        </div>
+        <div class="swap-row">
+          <button class="icon-button swap-button" id="swap" type="button" aria-label="Swap currencies" title="Swap currencies">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 5v14m-4-4 4 4 4-4m4 4V5m-4 4 4-4 4 4"/></svg>
+          </button>
+        </div>
+        <div class="exchange-field receive-field">
+          <div class="amount-side">
+            <span class="field-label" id="receive-label">You receive <span class="field-country" id="to-country">Sri Lanka</span></span>
+            <output id="result" for="amount" aria-labelledby="receive-label">—</output>
+          </div>
+          <button class="currency-button" id="to-button" type="button" aria-haspopup="dialog" aria-label="To currency, Sri Lankan Rupee">
+            <img class="flag" src="./assets/flags/lk.png" alt="" width="28" height="21">
+            <span>LKR</span><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+          </button>
+        </div>
+        <p class="amount-error" id="amount-error" hidden>Enter an amount between 0 and 999,999,999,999 with up to six decimal places.</p>
+        <div class="rate-line" aria-live="polite">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6.8"/><path d="M10 9.3v3.6m0-6v.2"/></svg>
+          <span id="unit-rate">Fetching the latest reference rate…</span>
+          <button class="text-button" id="retry" type="button" hidden>Retry</button>
+        </div>
+      </section>
+
+      <section class="panel history" aria-labelledby="history-title">
+        <div class="history-heading">
+          <div class="panel-heading">
+            <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 5v14h16M7 14l4-4 3 2 5-6"/></svg></span>
+            <div><h2 id="history-title">Exchange rate history</h2><p id="pair-label" class="pair-label">AUD to LKR</p></div>
+          </div>
+          <div class="periods" id="periods" role="group" aria-label="History range">
+            <button type="button" data-period="week" aria-label="1 week" aria-pressed="false">1W</button>
+            <button type="button" data-period="month" aria-label="1 month" aria-pressed="true">1M</button>
+            <button type="button" data-period="quarter" aria-label="3 months" aria-pressed="false">3M</button>
+            <button type="button" data-period="year" aria-label="1 year" aria-pressed="false">1Y</button>
+          </div>
+        </div>
+        <div class="chart-frame" id="chart-frame" data-state="loading">
+          <canvas id="history-canvas" tabindex="0" role="img" aria-label="Exchange rate history" aria-describedby="chart-hint"></canvas>
+          <p class="chart-state" id="chart-state" role="status">Loading exchange rate history…</p>
+          <div class="chart-tooltip" id="chart-tooltip" hidden aria-hidden="true">
+            <span id="tooltip-date"></span><strong id="tooltip-rate"></strong>
+          </div>
+        </div>
+        <div class="chart-footer">
+          <span class="chart-legend"><span></span><span id="chart-legend">Daily reference rate</span></span>
+          <span id="chart-hint">Select a point to compare</span>
+        </div>
+        <p class="sr-only" id="chart-announcement" aria-live="polite"></p>
+      </section>
+
+      <section class="panel comparison" aria-labelledby="comparison-title">
+        <div class="comparison-header">
+          <div class="panel-heading">
+            <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 8v4l3 2M4.7 8A8 8 0 1 1 4 14M4 4v5h5"/></svg></span>
+            <h2 id="comparison-title">Then vs now</h2>
+          </div>
+          <div class="date-field">
+            <label for="compare-date">Compare date</label>
+            <input type="date" id="compare-date" aria-describedby="comparison-note">
+          </div>
+        </div>
+        <div class="comparison-grid" aria-live="polite">
+          <div class="metric">
+            <span class="metric-label">Then</span>
+            <strong class="metric-value" id="then-value">—</strong>
+            <span class="metric-date" id="then-date">Selected rate</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Now</span>
+            <strong class="metric-value" id="now-value">—</strong>
+            <span class="metric-date" id="now-date">Latest reference rate</span>
+          </div>
+          <div class="metric difference" id="difference" data-direction="neutral">
+            <span class="metric-label">Difference</span>
+            <strong class="metric-value" id="delta-value">—</strong>
+            <span class="metric-date" id="delta-note">Change in converted amount</span>
+          </div>
+        </div>
+        <p class="comparison-note" id="comparison-note" role="status" hidden></p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="shell site-footer">
+    <span>Reference rates from <a href="https://frankfurter.dev/">Frankfurter</a>. Rates exclude fees.</span>
+    <a class="repository-link" href="https://github.com/maninka123/CurrencyTimeline">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .75a11.25 11.25 0 0 0-3.56 21.92c.56.1.77-.24.77-.54 0-.27-.01-1.15-.02-2.09-3.13.68-3.79-1.33-3.79-1.33-.51-1.3-1.25-1.65-1.25-1.65-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 .57 2.63.93 3.27.71.1-.73.4-1.23.71-1.51-2.5-.28-5.13-1.25-5.13-5.56 0-1.23.44-2.23 1.16-3.02-.12-.29-.5-1.43.11-2.98 0 0 .94-.3 3.09 1.15a10.75 10.75 0 0 1 5.63 0c2.15-1.45 3.09-1.15 3.09-1.15.61 1.55.23 2.69.11 2.98.72.79 1.16 1.79 1.16 3.02 0 4.32-2.63 5.27-5.14 5.55.4.35.76 1.03.76 2.07l-.01 3.34c0 .3.2.65.77.54A11.25 11.25 0 0 0 12 .75Z"/></svg>
+      GitHub
+    </a>
+  </footer>
+
+  <dialog class="currency-dialog" id="currency-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-header">
+      <h2 id="dialog-title">Select currency</h2>
+      <form method="dialog"><button class="icon-button close-button" type="submit" aria-label="Close currency picker" title="Close currency picker"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+    </div>
+    <div class="search-field">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg>
+      <input id="currency-search" type="search" aria-label="Search by country, currency name, or code" placeholder="Search country, currency, or code" autocomplete="off" autofocus>
+    </div>
+    <div id="currency-options" class="currency-options" role="group" aria-label="Currencies"></div>
+    <p id="search-status" class="sr-only" role="status"></p>
+  </dialog>
+  <noscript><p class="shell">Enable JavaScript to convert currencies and explore historical rates.</p></noscript>
+</body>
+</html>
