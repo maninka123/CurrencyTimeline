@@ -113,8 +113,8 @@ function valueText(node, amount, withCode, signed) {
   }
   const fraction = document.createElement("span");
   fraction.className = "amount-decimals";
-  fraction.textContent = values.slice(decimal, decimal + 2).join("");
-  node.replaceChildren(values.slice(0, decimal).join(""), fraction, values.slice(decimal + 2).join(""));
+  fraction.textContent = values[decimal + 1];
+  node.replaceChildren(values.slice(0, decimal + 1).join(""), fraction, values.slice(decimal + 2).join(""));
 }
 
 function createFlag(code) {
